@@ -107,11 +107,11 @@
         @else
         <!-- Información del Producto -->
         @php $compacto = count($otrasPromos) > 0; @endphp
-        <div class="text-center {{ $compacto ? 'space-y-4' : 'space-y-6' }} max-w-4xl m-auto animate-fadeIn">
+        <div class="text-center {{ $compacto ? 'space-y-3 w-full max-w-6xl' : 'space-y-6 max-w-4xl' }} m-auto animate-fadeIn">
             
             @if($producto && $producto->nombre !== 'PRODUCTO NO ENCONTRADO')
             <!-- Producto Encontrado -->
-            <div class="{{ $compacto ? 'space-y-4' : 'space-y-8' }}">
+            <div class="{{ $compacto ? 'space-y-3' : 'space-y-8' }}">
                 <!-- Nombre del Producto -->
                 <div class="bg-gray-800 bg-opacity-50 rounded-2xl {{ $compacto ? 'p-4' : 'p-8' }} border border-gray-600">
                     <h2 class="text-4xl md:text-3xl font-primary font-bold text-white leading-tight">
@@ -119,12 +119,14 @@
                     </h2>
                 </div>
                 
-                <!-- Precio -->
+                <!-- Precio (con promos: precio a la izquierda, promos al costado) -->
+                <div class="{{ $compacto ? 'flex flex-col md:flex-row md:items-center gap-4' : '' }}">
+                <div class="{{ $compacto ? 'flex-1 min-w-0' : '' }}">
                 @if($esPromocion)
                 <!-- Promoción Activa -->
                 <div class="relative">
                     <!-- Badge de Oferta -->
-                    <div class="absolute -top-4 -right-4 bg-red-500 text-white px-6 py-2 rounded-full transform rotate-12 shadow-lg z-10">
+                    <div class="absolute -top-4 {{ $compacto ? 'right-2' : '-right-4' }} bg-red-500 text-white px-6 py-2 rounded-full transform rotate-12 shadow-lg z-10">
                         <span class="font-bold text-lg">¡OFERTA!</span>
                     </div>
                     
@@ -135,7 +137,7 @@
                         </div>
                         
                         <!-- Precio de Oferta -->
-                        <div class="text-4xl md:text-8xl font-primary font-black text-white mb-4">
+                        <div class="text-4xl {{ $compacto ? 'md:text-6xl xl:text-8xl' : 'md:text-8xl' }} font-primary font-black text-white mb-4">
                             ${{ $this->getPrecioMostrar() }}
                         </div>
                         
@@ -175,7 +177,7 @@
                 @else
                 <!-- Precio Normal -->
                 <div class="bg-gradient-to-r from-blue-600 to-blue-800 rounded-2xl {{ $compacto ? 'p-5' : 'p-8' }} shadow-2xl border-2 border-blue-500">
-                    <div class="text-4xl md:text-8xl font-primary font-black text-white">
+                    <div class="text-4xl {{ $compacto ? 'md:text-6xl xl:text-8xl' : 'md:text-8xl' }} font-primary font-black text-white">
                         ${{ $this->getPrecioMostrar() }}
                     </div>
                     <p class="text-2xl font-secondary text-blue-100 mt-4">
@@ -184,35 +186,33 @@
                 </div>
                 @endif
                 
+                </div>
+
                 <!-- Otras promociones del artículo -->
-                @if(count($otrasPromos))
-                <div class="text-left">
-                    <p class="text-lg font-secondary font-semibold text-[#FFAF22] text-center mb-3">
+                @if($compacto)
+                <div class="text-left md:w-72 lg:w-80 shrink-0">
+                    <p class="text-base font-secondary font-semibold text-[#FFAF22] mb-2">
                         <i class="fas fa-tags mr-2"></i>{{ count($otrasPromos) === 1 ? 'También tiene esta promo' : 'También tiene estas promos' }}
                     </p>
-                    <div class="grid gap-3 {{ count($otrasPromos) > 1 ? 'md:grid-cols-2' : '' }}">
+                    <div class="space-y-2">
                         @foreach($otrasPromos as $promo)
-                        <div class="flex items-center gap-4 bg-gray-800 rounded-xl p-4 border border-[#FFAF22]/40">
-                            <div class="shrink-0 w-12 h-12 rounded-full bg-[#FFAF22] text-gray-900 flex items-center justify-center">
-                                <i class="fas fa-tag text-xl"></i>
-                            </div>
-                            <div class="min-w-0">
-                                <p class="text-xl md:text-2xl font-primary font-bold text-white leading-tight">{{ $promo['texto'] }}</p>
-                                @if($promo['nombre'] !== '')
-                                <p class="text-base font-secondary text-gray-300 mt-1">{{ $promo['nombre'] }}</p>
-                                @endif
-                                @if($promo['condiciones'])
-                                <p class="text-sm font-secondary text-gray-400 mt-1">{{ implode(' · ', $promo['condiciones']) }}</p>
-                                @endif
-                            </div>
+                        <div class="bg-gray-800 rounded-xl px-4 py-2 border border-[#FFAF22]/40">
+                            <p class="text-lg font-primary font-bold text-white leading-tight">{{ $promo['texto'] }}</p>
+                            @if($promo['nombre'] !== '')
+                            <p class="text-sm font-secondary text-gray-300 leading-snug">{{ $promo['nombre'] }}</p>
+                            @endif
+                            @if($promo['condiciones'])
+                            <p class="text-xs font-secondary text-gray-400 leading-snug">{{ implode(' · ', $promo['condiciones']) }}</p>
+                            @endif
                         </div>
                         @endforeach
                     </div>
                 </div>
                 @endif
+                </div>
 
                 <!-- Código del Producto -->
-                <div class="bg-gray-700 bg-opacity-50 rounded-xl p-4">
+                <div class="bg-gray-700 bg-opacity-50 rounded-xl {{ $compacto ? 'p-2' : 'p-4' }}">
                     <p class="text-xl font-secondary text-gray-300">
                         <i class="fas fa-barcode mr-2"></i>
                         Código: {{ $codigoProducto }}
@@ -244,8 +244,8 @@
             @endif
             
             <!-- Contador de Tiempo -->
-            <div class="mt-8">
-                <div class="bg-gray-800 bg-opacity-50 rounded-xl p-4">
+            <div class="{{ $compacto ? '' : 'mt-8' }}">
+                <div class="bg-gray-800 bg-opacity-50 rounded-xl {{ $compacto ? 'p-2' : 'p-4' }}">
                     <p class="text-lg font-secondary text-gray-300">
                         <i class="fas fa-clock mr-2"></i>
                         La pantalla se limpiará automáticamente en <span id="contador" class="font-bold text-[#FFAF22]">{{ $tiempoMostrar }}</span> segundos
@@ -254,11 +254,11 @@
             </div>
             
             <!-- Botón Manual de Limpiar -->
-            <div class="mt-6">
+            <div class="{{ $compacto ? '' : 'mt-6' }}">
                 <button
                     type="button"
                     x-on:click="$wire.call('limpiarPantalla').then(() => { setTimeout(() => { const input = document.getElementById('codigoInput'); if (input) { input.focus(); input.select(); } }, 200); })"
-                    class="px-8 py-4 bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-secondary text-lg transition-colors duration-200">
+                    class="{{ $compacto ? 'px-6 py-2' : 'px-8 py-4' }} bg-gray-700 hover:bg-gray-600 text-white rounded-xl font-secondary text-lg transition-colors duration-200">
                     <i class="fas fa-refresh mr-2"></i>
                     Nueva Consulta
                 </button>
