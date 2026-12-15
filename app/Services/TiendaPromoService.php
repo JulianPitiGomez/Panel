@@ -391,4 +391,148 @@ class TiendaPromoService
             default => trim($p->nompromo),
         };
     }
+
+    // ------------------------------------------------------ cartel de gondola
+
+    /**
+     * Promos vigentes de un articulo redactadas para el cliente (buscador de precios).
+     * Equivale a DispCliTextoOferta() de DISPCLI.PRG (segundo monitor de gestion).
+     * No incluye el tipo 1: el buscador lo muestra como precio de oferta.
+     * Tolera bases viejas: sin tablas de promos, o sin franja horaria / prioridad.
+     * @return array<array{texto: string, nombre: string, condiciones: array<string>}>
+     */
+    public function promosParaCartel($codart, ?\Carbon\Carbon $ahora = null): array
+    {
+        $ahora ??= now();
+        $out = [];
+
+        if ($this->existe('promociones')) {
+            $promos = $this->tabla('promociones')
+                ->where('codart', $codart)
+                ->whereIn('tipo', [self::TIPO_LLEVA_PAGA, self::TIPO_DESC_UNIDAD, self::TIPO_PRECIO_CANTIDAD, self::TIPO_PRECIO_CADA_N])
+                ->orderBy('tipo')->orderBy('id')
+                ->get();
+            foreach ($promos as $p) {
+                $texto = self::vigente($p, $ahora) ? self::textoCartel($p) : '';
+                if ($texto !== '') {
+                    $out[] = ['texto' => $texto, 'nombre' => trim((string) $p->nompromo), 'condiciones' => self::condiciones($p)];
+                }
+            }
+        }
+
+        if ($this->existe('promo_grupo') && $this->existe('promo_grupo_det')) {
+            $roles = $this->tabla('promo_grupo_det')->where('codart', $codart)->get(['grupo_id', 'rol'])->groupBy('grupo_id');
+            $grupos = $roles->isEmpty() ? [] : $this->tabla('promo_grupo')->whereIn('id', $roles->keys()->all())->orderBy('id')->get();
+            foreach ($grupos as $g) {
+                if (!self::vigente($g, $ahora)) {
+                    continue;
+                }
+                $soloZ = $roles[$g->id]->every(fn ($d) => strtoupper(trim((string) $d->rol)) === 'Z');
+                $out[] = ['texto' => self::textoCartelGrupo($g, $soloZ), 'nombre' => trim((string) $g->nompromo), 'condiciones' => self::condiciones($g)];
+            }
+        }
+
+        return $out;
+    }
+
+    /** Precio especial (tipo 1) vigente ahora; si hay varios, el que vence mas tarde. */
+    public function precioEspecialVigente($codart, ?\Carbon\Carbon $ahora = null): ?object
+    {
+        if (!$this->existe('promociones')) {
+            return null;
+        }
+        $ahora ??= now();
+
+        return $this->tabla('promociones')
+            ->where('codart', $codart)->where('tipo', self::TIPO_PRECIO_ESPECIAL)
+            ->orderByRaw('fecha_fin IS NULL DESC')->orderByDesc('fecha_fin')->orderBy('id')
+            ->get()
+            ->first(fn ($p) => self::vigente($p, $ahora));
+    }
+
+    /** Vigencia por fecha y franja horaria (SqlVigencia de DISPCLI.PRG: sin fecha = sin limite). */
+    private static function vigente(object $p, \Carbon\Carbon $ahora): bool
+    {
+        $hoy = $ahora->toDateString();
+        $hora = $ahora->format('H:i:s');
+
+        return (empty($p->fecha_inicio) || substr($p->fecha_inicio, 0, 10) <= $hoy)
+            && (empty($p->fecha_fin) || substr($p->fecha_fin, 0, 10) >= $hoy)
+            && ($p->hora_inicio ?? '00:00:00') <= $hora
+            && ($p->hora_fin ?? '23:59:59') >= $hora;
+    }
+
+    /** 4990 -> "$4.990", 1250.5 -> "$1.250,50" */
+    private static function plata($n): string
+    {
+        return '$' . preg_replace('/,00$/', '', number_format((float) $n, 2, ',', '.'));
+    }
+
+    /** 50.00 -> "50%", 12.50 -> "12,5%" */
+    private static function porcentaje($n): string
+    {
+        return rtrim(rtrim(number_format((float) $n, 2, ',', ''), '0'), ',') . '%';
+    }
+
+    /** Vacio si la promo esta mal cargada (sin cantidad o sin precio). */
+    private static function textoCartel(object $p): string
+    {
+        $min = (int) $p->cantidad_minima;
+        $max = (int) $p->cantidad_maxima;
+        $precio = (float) $p->precio_unitario;
+
+        switch ((int) $p->tipo) {
+            case self::TIPO_LLEVA_PAGA:
+                return (int) $p->cantidad_requerida > 0 ? "Llevando {$p->cantidad_requerida} pagás {$p->cantidad_a_pagar}" : '';
+            case self::TIPO_DESC_UNIDAD:
+                return (int) $p->descuento_a_unidad > 0 && (float) $p->descuento_porcentual > 0
+                    ? "La {$p->descuento_a_unidad}ª unidad con " . self::porcentaje($p->descuento_porcentual) . ' de descuento' : '';
+            case self::TIPO_PRECIO_CANTIDAD:
+                return $precio > 0 ? 'Llevando ' . ($max >= 9999 ? "{$min} o más" : "de {$min} a {$max}") . ': ' . self::plata($precio) . ' c/u' : '';
+            case self::TIPO_PRECIO_CADA_N:
+                return $precio > 0 && $min > 0 ? "Cada {$min} unidades: " . self::plata($precio) . ' c/u' : '';
+        }
+        return '';
+    }
+
+    /** Combinadas: mix (mismo_grupo) o cruzada A -> Z; $esBeneficiado = el articulo esta solo del lado Z. */
+    private static function textoCartelGrupo(object $g, bool $esBeneficiado): string
+    {
+        $benef = (int) $g->tipo_benef === 1
+            ? 'a ' . self::plata($g->precio_unitario) . ' c/u'
+            : 'con ' . self::porcentaje($g->porcentaje) . ' de descuento';
+
+        if ((bool) $g->mismo_grupo) {
+            return "Llevando {$g->cant_a} combinables {$benef}";
+        }
+        return $esBeneficiado
+            ? "Comprando {$g->cant_a} de otros productos de la promo, llevás {$g->cant_z} de este {$benef}"
+            : "Llevando {$g->cant_a}, sumás {$g->cant_z} de otro producto de la promo {$benef}";
+    }
+
+    /** Letra chica: formas de pago, franja horaria y (opcional) vencimiento. */
+    public static function condiciones(object $p, bool $conVencimiento = true): array
+    {
+        // Mismos tipos que los tildes del ABM de promos en gestion
+        $formas = [1 => 'efectivo', 2 => 'transferencia', 3 => 'cheque', 4 => 'tarjeta', 5 => 'cuenta corriente', 6 => 'Mercado Pago'];
+        $valen = array_map('trim', explode(',', (string) $p->formapago));
+        $si = array_filter($formas, fn ($tipo) => in_array((string) $tipo, $valen, true), ARRAY_FILTER_USE_KEY);
+        $no = array_diff_key($formas, $si);
+
+        $out = [];
+        if ($si && $no) {
+            $out[] = count($no) <= 2
+                ? 'No válida con ' . implode(' ni ', $no)
+                : 'Pagando con ' . collect($si)->join(', ', ' o ');
+        }
+        $desde = substr($p->hora_inicio ?? '00:00', 0, 5);
+        $hasta = substr($p->hora_fin ?? '23:59', 0, 5);
+        if ($desde !== '00:00' || $hasta !== '23:59') {
+            $out[] = "De {$desde} a {$hasta} hs";
+        }
+        if ($conVencimiento && !empty($p->fecha_fin)) {
+            $out[] = 'Hasta el ' . \Carbon\Carbon::parse($p->fecha_fin)->format('d/m/Y');
+        }
+        return $out;
+    }
 }

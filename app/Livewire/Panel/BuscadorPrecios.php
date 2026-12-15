@@ -6,6 +6,7 @@ use Livewire\Component;
 use Livewire\Attributes\Layout;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Config;
+use App\Services\TiendaPromoService;
 use Carbon\Carbon;
 use Livewire\Attributes\On;
 
@@ -18,6 +19,8 @@ class BuscadorPrecios extends Component
     // Información del producto
     public $producto = null;
     public $promocion = null;
+    public $condicionesOferta = []; // formas de pago y horario del precio especial
+    public $otrasPromos = []; // promos que no son precio especial (lleva/paga, por cantidad, combinadas...)
     public $mostrarInfo = false;
     public $esPromocion = false;
     
@@ -80,27 +83,16 @@ class BuscadorPrecios extends Component
         }
 
         // Buscar promociones activas para este producto
-        $this->promocion = $this->buscarPromocionActiva($this->codigoProducto);
-        
+        $promos = new TiendaPromoService($this->tablePrefix);
+        $this->promocion = $promos->precioEspecialVigente($this->producto->codigo);
+        $this->condicionesOferta = $this->promocion ? TiendaPromoService::condiciones($this->promocion, false) : [];
         $this->esPromocion = $this->promocion !== null;
+        $this->otrasPromos = $promos->promosParaCartel($this->producto->codigo);
+        $this->tiempoMostrar = $this->otrasPromos ? 10 : 5; // con promos hay más para leer
         $this->mostrarInfo = true;
         
         // Limpiar la pantalla después de los segundos configurados
         $this->dispatch('iniciar-temporizador', tiempo: $this->tiempoMostrar);
-    }
-
-    private function buscarPromocionActiva($codigoProducto)
-    {
-        $fechaActual = Carbon::now()->format('Y-m-d');
-        
-        return DB::connection('client_db')
-            ->table($this->tablePrefix . 'promociones')
-            ->where('codart', $codigoProducto)
-            ->where('tipo', 1)
-            ->where('fecha_inicio', '<=', $fechaActual)
-            ->where('fecha_fin', '>=', $fechaActual)
-            ->orderBy('fecha_fin', 'desc') // Si hay múltiples promociones, tomar la que vence más tarde
-            ->first();
     }
 
     private function mostrarProductoNoEncontrado()
@@ -110,6 +102,8 @@ class BuscadorPrecios extends Component
             'precioven' => 0
         ];
         $this->promocion = null;
+        $this->otrasPromos = [];
+        $this->tiempoMostrar = 5;
         $this->esPromocion = false;
         $this->mostrarInfo = true;
         
@@ -121,6 +115,7 @@ class BuscadorPrecios extends Component
     {
         $this->producto = null;
         $this->promocion = null;
+        $this->otrasPromos = [];
         $this->mostrarInfo = false;
         $this->esPromocion = false;
         $this->codigoProducto = '';
@@ -136,11 +131,11 @@ class BuscadorPrecios extends Component
     public function getPrecioMostrar()
     {
         if ($this->esPromocion && $this->promocion) {
-            return number_format($this->promocion->precio_especial, 2);
+            return number_format($this->promocion->precio_especial, 2, ',', '.');
         }
         
         if ($this->producto) {
-            return number_format($this->producto->precioven, 2);
+            return number_format($this->producto->precioven, 2, ',', '.');
         }
         
         return '0.00';
@@ -149,7 +144,7 @@ class BuscadorPrecios extends Component
     public function getPrecioOriginal()
     {
         if ($this->producto) {
-            return number_format($this->producto->precioven, 2);
+            return number_format($this->producto->precioven, 2, ',', '.');
         }
         
         return '0.00';
@@ -157,7 +152,7 @@ class BuscadorPrecios extends Component
 
     public function getFechaVencimientoPromocion()
     {
-        if ($this->promocion) {
+        if ($this->promocion && $this->promocion->fecha_fin) {
             return Carbon::parse($this->promocion->fecha_fin)->format('d/m/Y');
         }
         

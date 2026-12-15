@@ -58,11 +58,11 @@
     </div>
 
     <!-- Contenido Principal -->
-    <div class="flex-1 min-h-0 flex flex-col justify-center items-center p-4 overflow-y-auto">
+    <div class="flex-1 min-h-0 flex flex-col items-center p-4 overflow-y-auto">
         
         @if(!$mostrarInfo)
         <!-- Estado Inicial - Esperando Código -->
-        <div class="text-center space-y-1 max-w-2xl mx-auto">
+        <div class="text-center space-y-1 max-w-2xl m-auto">
             
             <!-- Título -->
             <h2 class="text-4xl font-primary font-bold text-white mb-2">
@@ -106,13 +106,14 @@
         
         @else
         <!-- Información del Producto -->
-        <div class="text-center space-y-6 max-w-4xl mx-auto animate-fadeIn">
+        @php $compacto = count($otrasPromos) > 0; @endphp
+        <div class="text-center {{ $compacto ? 'space-y-4' : 'space-y-6' }} max-w-4xl m-auto animate-fadeIn">
             
             @if($producto && $producto->nombre !== 'PRODUCTO NO ENCONTRADO')
             <!-- Producto Encontrado -->
-            <div class="space-y-8">
+            <div class="{{ $compacto ? 'space-y-4' : 'space-y-8' }}">
                 <!-- Nombre del Producto -->
-                <div class="bg-gray-800 bg-opacity-50 rounded-2xl p-8 border border-gray-600">
+                <div class="bg-gray-800 bg-opacity-50 rounded-2xl {{ $compacto ? 'p-4' : 'p-8' }} border border-gray-600">
                     <h2 class="text-4xl md:text-3xl font-primary font-bold text-white leading-tight">
                         {{ $producto->nombre }}
                     </h2>
@@ -127,7 +128,7 @@
                         <span class="font-bold text-lg">¡OFERTA!</span>
                     </div>
                     
-                    <div class="bg-gradient-to-r from-red-500 to-[#FFAF22] rounded-2xl p-8 shadow-2xl border-4 border-red-400">
+                    <div class="bg-gradient-to-r from-red-500 to-[#FFAF22] rounded-2xl {{ $compacto ? 'p-4' : 'p-8' }} shadow-2xl border-4 border-red-400">
                         <!-- Precio Original Tachado -->
                         <div class="text-2xl text-red-100 font-secondary mb-2">
                             <span class="line-through opacity-75">Precio normal: ${{ $this->getPrecioOriginal() }}</span>
@@ -143,10 +144,17 @@
                             <p class="text-2xl font-secondary font-bold text-red-100">
                                 {{ $promocion->nompromo }}
                             </p>
+                            @if($this->getFechaVencimientoPromocion() !== '')
                             <p class="text-xl font-secondary text-red-100">
                                 <i class="fas fa-calendar-alt mr-2"></i>
                                 Válida hasta: {{ $this->getFechaVencimientoPromocion() }}
                             </p>
+                            @endif
+                            @if($condicionesOferta)
+                            <p class="text-xl font-secondary font-bold text-white">
+                                <i class="fas fa-info-circle mr-2"></i>{{ implode(' · ', $condicionesOferta) }}
+                            </p>
+                            @endif
                         </div>
                         
                         <!-- Ahorro -->
@@ -157,7 +165,7 @@
                         <div class="mt-4 bg-red-600 bg-opacity-50 rounded-xl p-4">
                             <p class="text-xl font-secondary font-bold text-white">
                                 <i class="fas fa-piggy-bank mr-2"></i>
-                                Ahorra: ${{ number_format($ahorro, 2) }}
+                                Ahorra: ${{ number_format($ahorro, 2, ',', '.') }}
                             </p>
                         </div>
                         @endif
@@ -166,7 +174,7 @@
                 
                 @else
                 <!-- Precio Normal -->
-                <div class="bg-gradient-to-r from-blue-600 to-blue-800 rounded-2xl p-8 shadow-2xl border-2 border-blue-500">
+                <div class="bg-gradient-to-r from-blue-600 to-blue-800 rounded-2xl {{ $compacto ? 'p-5' : 'p-8' }} shadow-2xl border-2 border-blue-500">
                     <div class="text-4xl md:text-8xl font-primary font-black text-white">
                         ${{ $this->getPrecioMostrar() }}
                     </div>
@@ -176,6 +184,33 @@
                 </div>
                 @endif
                 
+                <!-- Otras promociones del artículo -->
+                @if(count($otrasPromos))
+                <div class="text-left">
+                    <p class="text-lg font-secondary font-semibold text-[#FFAF22] text-center mb-3">
+                        <i class="fas fa-tags mr-2"></i>{{ count($otrasPromos) === 1 ? 'También tiene esta promo' : 'También tiene estas promos' }}
+                    </p>
+                    <div class="grid gap-3 {{ count($otrasPromos) > 1 ? 'md:grid-cols-2' : '' }}">
+                        @foreach($otrasPromos as $promo)
+                        <div class="flex items-center gap-4 bg-gray-800 rounded-xl p-4 border border-[#FFAF22]/40">
+                            <div class="shrink-0 w-12 h-12 rounded-full bg-[#FFAF22] text-gray-900 flex items-center justify-center">
+                                <i class="fas fa-tag text-xl"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-xl md:text-2xl font-primary font-bold text-white leading-tight">{{ $promo['texto'] }}</p>
+                                @if($promo['nombre'] !== '')
+                                <p class="text-base font-secondary text-gray-300 mt-1">{{ $promo['nombre'] }}</p>
+                                @endif
+                                @if($promo['condiciones'])
+                                <p class="text-sm font-secondary text-gray-400 mt-1">{{ implode(' · ', $promo['condiciones']) }}</p>
+                                @endif
+                            </div>
+                        </div>
+                        @endforeach
+                    </div>
+                </div>
+                @endif
+
                 <!-- Código del Producto -->
                 <div class="bg-gray-700 bg-opacity-50 rounded-xl p-4">
                     <p class="text-xl font-secondary text-gray-300">
