@@ -286,7 +286,7 @@ class BusinessHealthService
         $sql = "
             SELECT
                 COALESCE(NULLIF(TRIM(observa), ''), 'Sin especificar') AS forma,
-                SUM(importe * IF(ticomp='NC',-1,1)) AS total
+                SUM(importe) AS total
             FROM {$prefix}concfact
             WHERE fecha BETWEEN '{$iniAct}' AND '{$finAct}'
             GROUP BY forma

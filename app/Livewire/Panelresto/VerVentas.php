@@ -206,7 +206,7 @@ class VerVentas extends Component
         $formas = DB::connection('client_db')->select("
             SELECT
                 COALESCE(NULLIF(TRIM(observa), ''), 'Sin especificar') as forma,
-                SUM(importe * IF(ticomp='NC',-1,1)) as total,
+                SUM(importe) as total,
                 COUNT(*) as cantidad
             FROM {$this->tablePrefix}concfact
             WHERE fecha BETWEEN ? AND ?
