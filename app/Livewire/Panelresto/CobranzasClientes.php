@@ -34,6 +34,8 @@ class CobranzasClientes extends Component
     protected $tablePrefix;
     protected $paginationTheme = 'tailwind';
 
+    private const FORMA_PAGCON = "CASE WHEN pc.OBSERVA LIKE '% NRO % VTO %' OR pc.OBSERVA LIKE 'CHEQUE%' THEN 'CHEQUES' ELSE COALESCE(NULLIF(TRIM(SUBSTRING_INDEX(pc.OBSERVA, ':', 1)), ''), 'Sin especificar') END";
+
     public function mount()
     {
         $this->setupClientDatabase();
@@ -130,11 +132,12 @@ class CobranzasClientes extends Component
 
         $query = DB::connection('client_db')
             ->table($this->tablePrefix . 'pagcon as pc')
-            ->leftJoin($this->tablePrefix . 'forpag as fp', 'pc.CODCON', '=', 'fp.codigo')
             ->join($this->tablePrefix . 'pagos as p', 'pc.NUMERO', '=', 'p.NUMERO')
             ->select(
-                'fp.codigo',
-                'fp.nombre as forma_pago',
+                // El nombre sale de pagcon.OBSERVA (como en concfact): CODCON no siempre es
+                // un código de forpag (anticipos, retenciones, cheques, MP). Los cheques traen
+                // banco/número/vto en el texto y "MERCADO PAGO: 123" trae el nro de operación.
+                DB::raw(self::FORMA_PAGCON . ' as forma_pago'),
                 DB::raw('SUM(pc.IMPORTE) as total_importe'),
                 DB::raw('COUNT(*) as cantidad_pagos')
             )
@@ -153,7 +156,7 @@ class CobranzasClientes extends Component
         }
 
         $this->resumenFormasPago = $query
-            ->groupBy('fp.codigo', 'fp.nombre')
+            ->groupBy('forma_pago')
             ->orderBy('total_importe', 'desc')
             ->get();
     }
@@ -211,10 +214,9 @@ class CobranzasClientes extends Component
         // Obtener detalle de formas de pago
         $this->detallePagoCon = DB::connection('client_db')
             ->table($this->tablePrefix . 'pagcon as pc')
-            ->leftJoin($this->tablePrefix . 'forpag as fp', 'pc.CODCON', '=', 'fp.codigo')
             ->select(
                 'pc.CODCON',
-                'fp.nombre as forma_pago',
+                DB::raw(self::FORMA_PAGCON . ' as forma_pago'),
                 'pc.IMPORTE',
                 'pc.OBSERVA',
                 'pc.tipocon'
